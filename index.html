@@ -162,7 +162,8 @@ const CLASSES = {
           "齐可欣","张开心","黄佳欣","徐思彤","彭晨晨","胡杨","江涵（15）","倪露","陈思宇","李蕾"]
 };
 
-const WEIGHTS = [10, 20, 40, 30, 10];
+const WEIGHTS = [8, 14, 73, 5];
+const CUTS = [0, 8, 15, 44];
 
 const STORE_PREFIX = "dianming_round_";
 const DRAWN = {};
@@ -199,7 +200,9 @@ function saveDrawn(cls) {
 
 function buildPool(list, drawn) {
   const n = list.length;
-  const bounds = [[0, 10], [10, 20], [20, 30], [30, n - 10], [n - 10, n]];
+  const bounds = CUTS.map(function (c, i) {
+    return [c, i + 1 < CUTS.length ? CUTS[i + 1] : n];
+  });
   const cum = [];
   let acc = 0;
   bounds.forEach(function (b, i) {
