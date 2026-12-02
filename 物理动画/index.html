@@ -12,9 +12,10 @@
     color:#14213d;
     background:linear-gradient(180deg,#eef3f9 0%,#f7fafd 55%,#eef3f9 100%);
     min-height:100vh;
-    padding:44px 26px 64px;
+    padding:44px 26px 40px;
+    display:flex;flex-direction:column;
   }
-  .wrap{max-width:1120px;margin:0 auto}
+  .wrap{max-width:1120px;margin:0 auto;width:100%;flex:1 0 auto;display:flex;flex-direction:column}
 
   header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap;margin-bottom:30px}
   h1{margin:0;font-size:38px;letter-spacing:.05em;color:#12305c}
@@ -29,7 +30,7 @@
   }
   .back:hover{background:#f2f7fd}
 
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:22px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:22px;flex:1 0 auto;align-content:start}
 
   .card{
     display:flex;flex-direction:column;
@@ -54,11 +55,13 @@
   .go{margin-top:18px;font-size:15px;font-weight:700;color:#1e5799}
 
   .empty{
-    grid-column:1/-1;text-align:center;color:#8194ad;font-size:15px;
-    padding:46px 0;border:2px dashed #d7e2f0;border-radius:18px;
+    display:flex;align-items:center;justify-content:center;
+    color:#93a4bb;font-size:15px;letter-spacing:.1em;
+    padding:46px 0;border:2px dashed #dbe5f2;border-radius:18px;
+    background:rgba(255,255,255,.45);
   }
 
-  footer{margin-top:40px;text-align:center;font-size:14px;color:#8194ad;line-height:1.9}
+  footer{margin-top:34px;text-align:center;font-size:14px;color:#8194ad;line-height:1.9}
 
   @media (max-width:560px){
     body{padding:26px 16px 44px}
@@ -90,6 +93,8 @@
       <div class="tags"><span class="tag">立体几何</span><span class="tag">电场叠加</span><span class="tag">可旋转</span></div>
       <div class="go">打开动画 →</div>
     </a>
+
+    <div class="empty">更多动画陆续上传</div>
 
   </div>
 
