@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>正方体两顶点电荷 · 场强叠加（3D 旋转）</title>
+<style>
+  :root{
+    --bg:#edf3fb; --panel:#fff; --line:#dbe4f0; --txt:#16202f; --sub:#5a6b83;
+    --blue:#1f7fb8; --orange:#c2410c; --purple:#6d28d9; --red:#dc2626;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html{background:linear-gradient(180deg,#f9fbfe 0%,var(--bg) 100%);min-height:100%;}
+  body{
+    color:var(--txt);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    padding:18px 20px 26px;max-width:1120px;margin:0 auto;}
+  h1{font-size:20px;margin-bottom:5px;}
+  .sub{color:var(--sub);font-size:13px;line-height:1.8;margin-bottom:12px;}
+  .sub b{color:#1f3557;}
+  .stage{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:8px;box-shadow:0 2px 10px rgba(23,43,77,.06);}
+  canvas{display:block;width:100%;border-radius:12px;cursor:grab;touch-action:none;}
+  canvas.grabbing{cursor:grabbing;}
+  .bar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:12px;}
+  button{background:#e9f1fc;color:#1b3a63;border:1px solid #bcd2ec;border-radius:8px;
+    padding:7px 13px;font-size:13px;cursor:pointer;}
+  button:hover{background:#d5e6fb;}
+  button.on{background:#ede9fe;border-color:#c4b5fd;color:#5b21b6;}
+  .hint{font-size:12px;color:#8b9cb3;}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin-top:10px;}
+  .sw{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px;}
+  .ln{display:inline-block;width:18px;height:0;border-top:2px dashed #dc2626;
+    vertical-align:middle;margin-right:6px;opacity:.7;}
+  .readout{margin-top:10px;font-size:13px;line-height:1.9;color:#2c3e57;
+    background:#f6faff;border:1px solid #e3edf9;border-radius:10px;padding:9px 13px;}
+  .readout b{color:#1f3557;}
+  .readout .k{color:#6d28d9;font-weight:700;}
+  .readout .a{color:#1f7fb8;font-weight:700;}
+  .readout .b{color:#c2410c;font-weight:700;}
+  .readout .sum{margin-top:5px;padding-top:5px;border-top:1px dashed #d7e3f2;
+    font-size:12.5px;color:#4a5d78;line-height:1.8;}
+  .readout .sum b{color:#1f3557;}
+  .readout .sum b.a{color:#1f7fb8;}
+  .readout .sum b.b{color:#c2410c;}
+  .readout .sum b.k{color:#6d28d9;}
+</style>
+</head>
+<body>
+
+<h1>正方体两个顶点电荷的场强叠加</h1>
+<div class="sub">
+  边长为 <b>a</b> 的正方体，<b>A、B</b> 两顶点各固定 <b>+Q</b> 的点电荷。红虚线是 <b>A、B 所在的空间对角线</b>——它们不是相邻的角。<br>
+  <b>C、E、F、H</b> 四点的紫色合场强，<b>全部是由 A、B 单独产生的两个分场强按平行四边形合成的</b>：<span style="color:#1f7fb8;font-weight:700">蓝＝A 的贡献</span>，<span style="color:#c2410c;font-weight:700">橙＝B 的贡献</span>，细虚线是平行四边形补出来的另两条边。<br>
+  点一下顶点可以看这一点的数值。<span style="color:#8b9cb3">箭头在屏幕上会随视角变长变短（透视缩短），但真实长度不随视角改变。</span>
+</div>
+
+  <div class="stage">
+  <canvas id="cv"></canvas>  <div class="bar">
+    <button id="btnSpin">暂停旋转</button>
+    <button id="btnView">回到初始视角</button>
+    <button id="btnComp" class="on">分矢量：开</button>
+    <span class="hint">按住拖动可手动转 360°</span>
+  </div>
+  <div class="legend">
+    <span><i class="sw" style="background:#1f7fb8"></i>A 的贡献</span>
+    <span><i class="sw" style="background:#c2410c"></i>B 的贡献</span>
+    <span><i class="sw" style="background:#6d28d9"></i>合场强</span>
+    <span><i class="ln" style="border-top-color:#8fa3bd"></i>平行四边形补边</span>
+    <span><i class="ln"></i>A、B 的空间对角线</span>
+    <span style="color:#9fb0c6">虚线边＝被正方体挡住的棱</span>
+  </div>
+  <div class="readout" id="readout"></div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+
+  /* ---------- 顶点：x 右、y 上、z 朝观察者；A、B 为体对角线两端 ---------- */
+  var V = {
+    A:[0,1,0], B:[1,0,1], C:[1,1,0], D:[1,1,1],
+    E:[0,1,1], F:[0,0,1], G:[0,0,0], H:[1,0,0]
+  };
+  var NAMES = ['A','B','C','D','E','F','G','H'];
+  var FACES = [
+    ['E','D','C','A'],   // 上
+    ['F','B','H','G'],   // 下
+    ['E','A','G','F'],   // 左
+    ['D','B','H','C'],   // 右
+    ['E','D','B','F'],   // 前
+    ['A','C','H','G']    // 后
+  ];
+  var SHOW = ['C','E','F','H'];
+
+  var D = 6.2;            // 相机距离（单位：棱长）
+  var LIGHT = (function(){ var v=[0.42,0.78,0.58], n=Math.hypot(v[0],v[1],v[2]);
+    return [v[0]/n, v[1]/n, v[2]/n]; })();
+
+  var W = 980, H = 620, S = 235, DPR = 1;
+  var yaw = -0.55, pitch = 0.34;
+  var autoSpin = true, showComp = true, sel = 'F';
+  var dragging = false, lastX = 0, lastY = 0, lastT = 0;
+
+  /* ---------- 小工具 ---------- */
+  function sub(a,b){ return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+  function dot(a,b){ return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+  function nrm(a,b,c){
+    var u = sub(b,a), v = sub(c,a);
+    return [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+  }
+  function cen(p){ return [p[0]-0.5, p[1]-0.5, p[2]-0.5]; }
+  function cen3(ps){
+    return [ (ps[0][0]+ps[1][0]+ps[2][0]+ps[3][0])/4,
+             (ps[0][1]+ps[1][1]+ps[2][1]+ps[3][1])/4,
+             (ps[0][2]+ps[1][2]+ps[2][2]+ps[3][2])/4 ];
+  }
+  function rot(p){
+    var cy = Math.cos(yaw), sy = Math.sin(yaw);
+    var x = p[0]*cy + p[2]*sy;
+    var z = -p[0]*sy + p[2]*cy;
+    var y = p[1];
+    var cp = Math.cos(pitch), sp = Math.sin(pitch);
+    return [x, y*cp - z*sp, y*sp + z*cp];
+  }
+  var OY = 0;             // 垂直微调（正值下移）
+  function proj(q){
+    var k = D / (D - q[2]);
+    return [W/2 + q[0]*S*k, H/2 + OY*S - q[1]*S*k, q[2], k];
+  }
+
+  /* ---------- 棱与面 ---------- */
+  var EDGES = (function(){
+    var map = {}, out = [];
+    FACES.forEach(function(f, fi){
+      for(var i=0;i<4;i++){
+        var a = f[i], b = f[(i+1)%4];
+        var key = [a,b].sort().join('');
+        if(!map[key]){ map[key] = {p0:a, p1:b, faces:[]}; out.push(map[key]); }
+        map[key].faces.push(fi);
+      }
+    });
+    return out;
+  })();
+
+  /* ---------- 场强 ---------- */
+  function field(name){
+    var p = V[name], parts = [], e = [0,0,0];
+    [['A', 1], ['B', 1]].forEach(function(item){
+      var q = V[item[0]], s = item[1];
+      var d = sub(p, q), r = Math.hypot(d[0], d[1], d[2]);
+      var f = s / (r*r*r);
+      var v = [d[0]*f, d[1]*f, d[2]*f];
+      parts.push({q:item[0], v:v, mag:1/(r*r)});
+      e[0] += v[0]; e[1] += v[1]; e[2] += v[2];
+    });
+    return {e:e, parts:parts};
+  }
+  var REF = Math.sqrt(5)/2;      // 本题四个角的合场强大小
+
+  /* ---------- 画箭头 ---------- */
+  function arrow2(p0, p1, color, width, alpha){
+    var dx = p1[0]-p0[0], dy = p1[1]-p0[1];
+    var L = Math.hypot(dx, dy);
+    if(L < 0.6) return;
+    var ux = dx/L, uy = dy/L;
+    var hs = Math.min(11, Math.max(7, L*0.28));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color; ctx.fillStyle = color;
+    ctx.lineWidth = width; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p0[0], p0[1]);
+    ctx.lineTo(p1[0]-ux*hs*0.85, p1[1]-uy*hs*0.85);
+    ctx.stroke();
+    var nx = -uy, ny = ux;
+    ctx.beginPath();
+    ctx.moveTo(p1[0], p1[1]);
+    ctx.lineTo(p1[0]-ux*hs + nx*hs*0.42, p1[1]-uy*hs + ny*hs*0.42);
+    ctx.lineTo(p1[0]-ux*hs - nx*hs*0.42, p1[1]-uy*hs - ny*hs*0.42);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  function arrow3(base, dir, len, color, width, alpha){
+    var tip = [base[0]+dir[0]*len, base[1]+dir[1]*len, base[2]+dir[2]*len];
+    arrow2(proj(rot(cen(base))), proj(rot(cen(tip))), color, width, alpha);
+  }
+
+  /* ---------- 文字 ---------- */
+  function text(str, x, y, color, size, weight){
+    ctx.save();
+    ctx.font = (weight||700) + ' ' + (size||15) + 'px "Microsoft YaHei","PingFang SC",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 4.5; ctx.strokeStyle = 'rgba(255,255,255,.96)';
+    ctx.strokeText(str, x, y);
+    ctx.fillStyle = color; ctx.fillText(str, x, y);
+    ctx.restore();
+  }
+
+  /* ---------- 主绘制 ---------- */
+  function draw(){
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    ctx.clearRect(0,0,W,H);
+
+    var R = {}, P = {}, i, n;
+    for(i=0;i<NAMES.length;i++){ n = NAMES[i]; R[n] = rot(cen(V[n])); P[n] = proj(R[n]); }
+
+    // 面：按深度从远到近，填充后自然遮住背面
+    var fs = FACES.map(function(f, fi){
+      var q = f.map(function(k){ return R[k]; });
+      var nn = nrm(q[0], q[1], q[2]);
+      var c = cen3(q);
+      if(dot(nn, c) < 0) nn = [-nn[0], -nn[1], -nn[2]];
+      var vis = dot(nn, [-c[0], -c[1], D-c[2]]) > 0;
+      var sh = Math.max(0, dot(nn, LIGHT));
+      return {f:f, vis:vis, z:(q[0][2]+q[1][2]+q[2][2]+q[3][2])/4, sh:sh, idx:fi};
+    }).sort(function(a,b){ return a.z - b.z; });
+
+    fs.forEach(function(o){
+      var t = 0.45 + 0.55*o.sh;
+      var r = Math.round(228 + 26*t), g = Math.round(239 + 17*t), b2 = Math.round(250 + 5*t);
+      ctx.beginPath();
+      o.f.forEach(function(k, j){
+        var p = P[k];
+        if(j) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]);
+      });
+      ctx.closePath();
+      ctx.fillStyle = 'rgb(' + r + ',' + g + ',' + b2 + ')';
+      ctx.fill();
+    });
+
+    var visFace = {};
+    fs.forEach(function(o){ visFace[o.idx] = o.vis; });
+
+    // 棱：隐藏棱虚线画在体上（课本惯例）
+    EDGES.forEach(function(e){
+      var a = P[e.p0], b = P[e.p1];
+      var vis = e.faces.some(function(fi){ return visFace[fi]; });
+      ctx.save();
+      if(vis){
+        ctx.strokeStyle = '#34527d'; ctx.lineWidth = 2.1;
+      }else{
+        ctx.strokeStyle = '#a8bcd2'; ctx.lineWidth = 1.5; ctx.setLineDash([5,5]);
+      }
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.restore();
+    });
+
+    // A、B 的空间对角线
+    ctx.save();
+    ctx.strokeStyle = 'rgba(220,38,38,.55)'; ctx.lineWidth = 1.7;
+    ctx.setLineDash([7,6]);
+    ctx.beginPath(); ctx.moveTo(P.A[0], P.A[1]); ctx.lineTo(P.B[0], P.B[1]); ctx.stroke();
+    ctx.restore();
+
+    // 场强箭头：从远到近。四个点的合场强一律由 A、B 两个分场强合成
+    var KF = 0.46;                          // 合矢量长度比例（单位：棱长）
+    var order = SHOW.slice().sort(function(x,y){ return R[x][2] - R[y][2]; });
+    order.forEach(function(name){
+      var f = field(name);
+      var m = Math.hypot(f.e[0], f.e[1], f.e[2]);
+      var back = R[name][2] < -0.02;
+      var isSel = (name === sel);
+      var al = (back ? 0.66 : 1) * (isSel ? 1 : 0.84);
+      var len2 = KF * m / REF;
+      var dirE = [f.e[0]/m, f.e[1]/m, f.e[2]/m];
+      var base = V[name];
+      var tipR = proj(rot(cen([base[0]+dirE[0]*len2, base[1]+dirE[1]*len2, base[2]+dirE[2]*len2])));
+
+      if(showComp){
+        f.parts.forEach(function(pt){
+          var pm = Math.hypot(pt.v[0], pt.v[1], pt.v[2]);
+          var len = KF * pm / REF;
+          var dir = [pt.v[0]/pm, pt.v[1]/pm, pt.v[2]/pm];
+          arrow3(base, dir, len, pt.q === 'A' ? '#1f7fb8' : '#c2410c',
+                 isSel ? 2.2 : 1.95, al*0.98);
+          // 平行四边形的另一条边：把分矢量端点连到合矢量端点
+          var sp = proj(rot(cen([base[0]+dir[0]*len, base[1]+dir[1]*len, base[2]+dir[2]*len])));
+          ctx.save();
+          ctx.globalAlpha = al*0.55;
+          ctx.strokeStyle = '#8fa3bd'; ctx.lineWidth = 1.25; ctx.setLineDash([5,4]);
+          ctx.beginPath(); ctx.moveTo(sp[0], sp[1]); ctx.lineTo(tipR[0], tipR[1]); ctx.stroke();
+          ctx.restore();
+        });
+      }
+      arrow3(base, dirE, len2, '#6d28d9', isSel ? 3.2 : 2.9, al);
+    });
+
+    // 顶点与电荷
+    for(i=0;i<NAMES.length;i++){
+      n = NAMES[i];
+      var p = P[n];
+      var isCharge = (n === 'A' || n === 'B');
+      if(isCharge){
+        var behind = R[n][2] < -0.02;
+        ctx.save();
+        ctx.globalAlpha = behind ? 0.55 : 1;
+        ctx.beginPath(); ctx.arc(p[0], p[1], 9, 0, Math.PI*2);
+        ctx.fillStyle = '#dc2626';
+        ctx.fill();
+        ctx.lineWidth = 2.6; ctx.strokeStyle = '#fff'; ctx.stroke();
+        ctx.restore();
+        ctx.save();
+        ctx.globalAlpha = behind ? 0.7 : 1;
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p[0]-4.8, p[1]); ctx.lineTo(p[0]+4.8, p[1]);
+        ctx.moveTo(p[0], p[1]-4.8); ctx.lineTo(p[0], p[1]+4.8);
+        ctx.stroke();
+        ctx.restore();
+      }else{
+        ctx.save();
+        ctx.beginPath(); ctx.arc(p[0], p[1], 3.2, 0, Math.PI*2);
+        ctx.fillStyle = '#34527d'; ctx.fill();
+        ctx.restore();
+      }
+    }
+    // 标签（场强箭头指向哪，标签就退到反方向，避免压住箭头）
+    for(i=0;i<NAMES.length;i++){
+      n = NAMES[i];
+      var q = P[n];
+      var vx = 0, vy = 0;
+      if(SHOW.indexOf(n) >= 0){
+        var fv = field(n);
+        var t0 = proj(rot(cen(V[n])));
+        var t1 = proj(rot(cen([V[n][0]+fv.e[0]*0.3, V[n][1]+fv.e[1]*0.3, V[n][2]+fv.e[2]*0.3])));
+        vx = t0[0]-t1[0]; vy = t0[1]-t1[1];
+      }
+      // 箭头挡住的方向不放字：字退到合矢量的反方向（指向立方体内部也没关系，那里是空的）
+      if(Math.hypot(vx, vy) < 3){
+        vx = q[0]-W/2; vy = q[1]-H/2;
+      }
+      var L = Math.hypot(vx, vy) || 1;
+      var off = (n === 'A' || n === 'B') ? 23 : 20;
+      var lx = q[0] + vx/L*off, ly = q[1] + vy/L*off;
+      if(n === 'A' || n === 'B'){
+        text(n, lx, ly, '#dc2626', 15);
+      }else{
+        text(n, lx, ly, n === sel ? '#6d28d9' : '#34527d', 15);
+      }
+    }
+  }
+
+  /* ---------- 读数 ---------- */
+  function fmag(v){
+    if(Math.abs(v-1) < 1e-6) return 'kQ/a²';
+    if(Math.abs(v-0.5) < 1e-6) return 'kQ/(2a²)';
+    return v.toFixed(2) + '·kQ/a²';
+  }
+  function updateReadout(){
+    var el0 = document.getElementById('readout');
+    if(sel === 'A' || sel === 'B'){
+      el0.innerHTML = '<b>' + sel + ' 点：</b>这里就是点电荷本身所在的位置，' +
+        '它自己产生的场强在该处没有意义。请点 <b>C、E、F、H</b> 四个顶点看合成结果。';
+      return;
+    }
+    var f = field(sel);
+    var m = Math.hypot(f.e[0], f.e[1], f.e[2]);
+    var a = f.parts[0], b = f.parts[1];
+    var cosv = dot(a.v, b.v) / (Math.hypot(a.v[0],a.v[1],a.v[2]) * Math.hypot(b.v[0],b.v[1],b.v[2]));
+    var ang = Math.acos(Math.max(-1, Math.min(1, cosv))) * 180 / Math.PI;
+    var mag;
+    if(Math.abs(m - Math.sqrt(5)/2) < 1e-6) mag = '√5/2·kQ/a² ≈ 1.12 kQ/a²';
+    else mag = fmag(m);
+    var el = document.getElementById('readout');
+    el.innerHTML = '<b>' + sel + ' 点：</b>' +
+      '<span class="a">E<sub>A</sub> = ' + fmag(a.mag) + '</span>，' +
+      '<span class="b">E<sub>B</sub> = ' + fmag(b.mag) + '</span>，两者夹角 ' + Math.round(ang) + '°' +
+      '　→　合场强 <span class="k">E = ' + mag + '</span>' +
+      '<div class="sum">四个顶点都是一样的算法：' +
+      '<b class="a">C、E</b> 离 A 近（E<sub>A</sub>=kQ/a²，E<sub>B</sub>=kQ/2a²），' +
+      '<b class="b">F、H</b> 离 B 近（反过来）。' +
+      '每一点的两个分场强都<b>互相垂直</b>，所以合场强都是 <b class="k">√5/2·kQ/a² ≈ 1.12 kQ/a²</b>，' +
+      '只是方向各不相同。</div>';
+  }
+
+  /* ---------- 自适应 ---------- */
+  function resize(){
+    var rect = cv.getBoundingClientRect();
+    W = Math.max(560, Math.round(rect.width));
+    H = Math.round(Math.min(900, Math.max(520, W*0.85)));
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
+    cv.style.height = H + 'px';
+    // 任一视角下内容最大约占 2×1.175S 宽、2×1.06S 高（已扣掉重心偏移）
+    S = Math.min(430, H*0.448, W/2.5);
+  }
+
+  /* ---------- 主循环 ---------- */
+  function frame(t){
+    if(!lastT) lastT = t;
+    var dt = Math.min((t - lastT)/1000, 0.05);
+    lastT = t;
+    if(autoSpin && !dragging) yaw += 0.30*dt;
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- 交互 ---------- */
+  function pick(x, y){
+    var best = null, bd = 24;
+    for(var i=0;i<NAMES.length;i++){
+      var n = NAMES[i];
+      var p = proj(rot(cen(V[n])));
+      var d = Math.hypot(p[0]-x, p[1]-y);
+      if(d < bd){ bd = d; best = n; }
+    }
+    return best;
+  }
+  function local(e){
+    var r = cv.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+  cv.addEventListener('pointerdown', function(e){
+    var p = local(e);
+    var hit = pick(p[0], p[1]);
+    if(hit){
+      sel = hit;
+      updateReadout();
+      return;
+    }
+    dragging = true; lastX = p[0]; lastY = p[1];
+    cv.classList.add('grabbing');
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove', function(e){
+    if(!dragging) return;
+    var p = local(e);
+    yaw += (p[0]-lastX)*0.0075;
+    pitch = Math.max(-1.15, Math.min(1.25, pitch + (p[1]-lastY)*0.006));
+    lastX = p[0]; lastY = p[1];
+  });
+  function endDrag(e){
+    if(!dragging) return;
+    dragging = false;
+    cv.classList.remove('grabbing');
+    try{ cv.releasePointerCapture(e.pointerId); }catch(err){}
+  }
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+
+  document.getElementById('btnSpin').addEventListener('click', function(){
+    autoSpin = !autoSpin;
+    this.textContent = autoSpin ? '暂停旋转' : '继续旋转';
+  });
+  document.getElementById('btnView').addEventListener('click', function(){
+    yaw = -0.55; pitch = 0.34;
+  });
+  document.getElementById('btnComp').addEventListener('click', function(){
+    showComp = !showComp;
+    this.textContent = '分矢量：' + (showComp ? '开' : '关');
+    this.classList.toggle('on', showComp);
+  });
+
+  window.addEventListener('resize', function(){ resize(); });
+
+  resize();
+  updateReadout();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
