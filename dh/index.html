@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>高中物理动画（叶老师）</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;
+    color:#14213d;
+    background:linear-gradient(180deg,#eef3f9 0%,#f8fbfe 58%,#eef3f9 100%);
+    min-height:100vh;
+    padding:52px 22px 46px;
+    display:flex;flex-direction:column;
+  }
+  .wrap{width:100%;max-width:860px;margin:0 auto;flex:1 0 auto;display:flex;flex-direction:column}
+
+  h1{
+    margin:0;font-size:36px;letter-spacing:.06em;color:#12305c;font-weight:800;
+    line-height:1.35;
+  }
+  h1 em{font-style:normal;color:#1e5799}
+  .sub{margin:12px 0 0;font-size:15px;color:#6b7c95;letter-spacing:.12em}
+
+  .rule{height:1px;background:linear-gradient(90deg,#cddcee,rgba(205,220,238,0));margin:30px 0 26px}
+
+  .list{display:flex;flex-direction:column;gap:14px}
+
+  .item{
+    display:flex;align-items:center;gap:20px;
+    background:#fff;border:1px solid #dde6f2;border-radius:16px;
+    padding:20px 24px;text-decoration:none;color:inherit;
+    box-shadow:0 4px 14px rgba(20,33,61,.06);
+    transition:transform .12s,box-shadow .12s,border-color .12s;
+  }
+  .item:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(30,87,153,.15);border-color:#b9d0ea}
+  .item:active{transform:translateY(0)}
+
+  .idx{
+    flex:0 0 auto;width:46px;height:46px;border-radius:12px;
+    display:flex;align-items:center;justify-content:center;
+    background:#eaf2fb;border:1px solid #cfe1f4;
+    color:#1e5799;font-family:Consolas,"Courier New",monospace;
+    font-size:17px;font-weight:700;letter-spacing:.04em;
+  }
+  .main{flex:1 1 auto;min-width:0}
+  .name{display:block;font-size:19px;font-weight:700;color:#12305c;line-height:1.5}
+  .name b{color:#1e5799;font-weight:800;margin-right:10px}
+  .meta{display:block;margin-top:6px;font-size:14px;color:#7b8ca4;letter-spacing:.02em}
+  .arrow{flex:0 0 auto;font-size:20px;color:#9fb4cd;transition:transform .12s,color .12s}
+  .item:hover .arrow{transform:translateX(4px);color:#1e5799}
+
+  .tip{margin:24px 4px 0;font-size:14px;color:#9aabc1;letter-spacing:.06em}
+
+  footer{
+    margin-top:auto;padding-top:44px;text-align:center;
+    font-size:13px;color:#8fa2b8;line-height:2;
+  }
+  footer a{color:#8fa2b8;text-decoration:none;border-bottom:1px dotted #c3d2e4}
+  footer a:hover{color:#1e5799}
+
+  @media (max-width:560px){
+    body{padding:30px 14px 32px}
+    h1{font-size:27px}
+    .item{padding:16px 16px;gap:14px}
+    .idx{width:40px;height:40px;font-size:15px}
+    .name{font-size:16.5px}
+    .meta{font-size:13px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>高中物理动画<em>（叶老师）</em></h1>
+  <p class="sub">点开即可播放 · 手机与教室一体机通用</p>
+
+  <div class="rule"></div>
+
+  <div class="list">
+
+    <a class="item" href="../物理动画/14806.html">
+      <span class="idx">01</span>
+      <span class="main">
+        <span class="name"><b>148 页 例 6</b>正方体两顶点电荷的场强叠加</span>
+        <span class="meta">立体几何 · 电场叠加 · 可 360° 旋转</span>
+      </span>
+      <span class="arrow">→</span>
+    </a>
+
+  </div>
+
+  <p class="tip">后续动画陆续补充…</p>
+
+  <footer>
+    桐城中学 · 高中物理<br>
+    <a href="../">随机点名</a>
+  </footer>
+
+</div>
+</body>
+</html>
