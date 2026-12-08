@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>442 页 第 9 题 · 负电荷绕 O 的圆周运动（C 还是 D？）</title>
+<style>
+  :root{
+    --bg:#edf3fb; --panel:#fff; --line:#dbe4f0; --txt:#16202f; --sub:#5a6b83;
+    --blue:#1f7fb8; --orange:#c2410c; --purple:#6d28d9; --red:#dc2626;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html{background:linear-gradient(180deg,#f9fbfe 0%,var(--bg) 100%);min-height:100%;}
+  body{
+    color:var(--txt);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    padding:18px 20px 26px;max-width:1120px;margin:0 auto;}
+  h1{font-size:20px;margin-bottom:5px;}
+  .sub{color:var(--sub);font-size:13px;line-height:1.8;margin-bottom:12px;}
+  .sub b{color:#1f3557;}
+  .stage{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:8px;box-shadow:0 2px 10px rgba(23,43,77,.06);}
+  canvas{display:block;width:100%;border-radius:12px;touch-action:none;}
+  .bar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:12px;}
+  button{background:#e9f1fc;color:#1b3a63;border:1px solid #bcd2ec;border-radius:8px;
+    padding:7px 13px;font-size:13px;cursor:pointer;}
+  button:hover{background:#d5e6fb;}
+  button.on{background:#ede9fe;border-color:#c4b5fd;color:#5b21b6;}
+  .hint{font-size:12px;color:#8b9cb3;}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin-top:10px;}
+  .sw{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px;}
+  .dt{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:middle;margin-right:6px;}
+  .ln{display:inline-block;width:18px;height:0;border-top:2px dashed #93b3d1;
+    vertical-align:middle;margin-right:6px;}
+  .readout{margin-top:10px;font-size:13px;line-height:1.9;color:#2c3e57;
+    background:#f6faff;border:1px solid #e3edf9;border-radius:10px;padding:9px 13px;}
+  .readout b{color:#1f3557;}
+  .readout .k{color:var(--purple);font-weight:700;}
+  .readout .ok{color:#047857;font-weight:700;}
+  .readout .no{color:#b91c1c;font-weight:700;}
+</style>
+</head>
+<body>
+
+<h1>442 页 第 9 题 · 负电荷为什么能绕 O 做圆周运动</h1>
+<div class="sub">
+  正方形 <b>ABCD</b> 边长 <b>√2a</b>，A、C 各固定 <b>+Q</b>；O 为对角线交点，F 为 AO 中点，E 在 OB 上且 <b>∠EAO = 30°</b>，故 <b>OE = a/√3</b>。<br>
+  E 处放一个 <b>−Q</b>：A、C 对它的两个引力大小相等、夹角 <b>120°</b>，合成后<b>沿 EO 指向 O</b>——这就是向心力。<br>
+  <span style="color:#8b9cb3">注：严格讲只有 BD 轴上的点合力才沿半径方向，题目按「合力始终指向 O」作了理想化处理。</span>
+</div>
+
+<div class="stage">
+  <canvas id="cv"></canvas>
+  <div class="bar">
+    <button id="btnPlay">暂停</button>
+    <button id="btnDec" class="on">E 点分解：开</button>
+    <button id="btnView">从 E 重新释放</button>
+    <span class="hint">点画布可暂停 / 继续</span>
+  </div>
+  <div class="legend">
+    <span><i class="dt" style="background:#dc2626"></i>+Q 固定电荷</span>
+    <span><i class="dt" style="background:#1d4ed8"></i>−Q（从 E 释放）</span>
+    <span><i class="sw" style="background:#1f7fb8"></i>F₁：A 的引力</span>
+    <span><i class="sw" style="background:#c2410c"></i>F₂：C 的引力</span>
+    <span><i class="sw" style="background:#6d28d9"></i>F：合力＝向心力</span>
+    <span><i class="sw" style="background:#0f766e"></i>v：速度</span>
+    <span><i class="ln"></i>轨道（半径 OE）</span>
+  </div>
+  <div class="readout" id="readout">
+    在 E 点：每个分力 <b>kQ²/(2a/√3)² = 3kQ²/(4a²)</b>，夹角 120° ⇒ <span class="k">合力 = 3kQ²/(4a²)</span>，沿 EO 指向 O，恰好充当向心力。<br>
+    由 <b>mv²/r = F</b>、<b>r = OE = a/√3</b> 得 <b>Ek = ½mv² = ½Fr = √3kQ²/(8a) ≈ 0.217 kQ²/a</b> ⇒ <span class="ok">C 正确</span>。
+    D 的 <span class="no">√3kQ²/(4a) 正好是它的 2 倍</span>——把 ½mv² 写成了 mv²。
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  var W = 1062, H = 900, DPR = 1, U = 360, cx = 382, cy = 468, R = 208;
+  var A, B, C, D, O, F, E;
+
+  var total = 0, last = 0, playing = true, showDec = true;
+  var T_HOLD = 2600, T_REV = 6500, CYC = T_HOLD + T_REV;
+  var PHI0 = Math.PI / 4;
+
+  /* ---------------- 尺寸 ---------------- */
+  function resize(){
+    var rect = cv.getBoundingClientRect();
+    W = Math.max(560, Math.round(rect.width));
+    H = Math.round(Math.min(900, Math.max(520, W * 0.85)));
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
+    cv.style.height = H + 'px';
+
+    cx = W * 0.34; cy = H * 0.50;
+    /* 正方形尽量占满左侧：半边长 h = U/√2 */
+    U = Math.min((cx - 52) * Math.SQRT2, (H * 0.5 - 66) * Math.SQRT2, W * 0.45);
+    R  = U / Math.sqrt(3);                 /* OE = a/√3 */
+    var h = U / Math.SQRT2;
+
+    A = [cx - h, cy - h]; B = [cx + h, cy - h];
+    C = [cx + h, cy + h]; D = [cx - h, cy + h];
+    O = [cx, cy];
+    F = [cx - h/2, cy - h/2];
+    E = [cx + R/Math.SQRT2, cy - R/Math.SQRT2];
+  }
+
+  /* ---------------- 小工具 ---------------- */
+  function label(s, x, y, color, size, align){
+    ctx.font = (size||15) + 'px "Microsoft YaHei","PingFang SC",sans-serif';
+    ctx.textAlign = align || 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3.6; ctx.strokeStyle = 'rgba(255,255,255,.94)';
+    ctx.strokeText(s, x, y);
+    ctx.fillStyle = color; ctx.fillText(s, x, y);
+  }
+  function arrow(x1, y1, x2, y2, color, w, head){
+    var a = Math.atan2(y2-y1, x2-x1), L = Math.hypot(x2-x1, y2-y1);
+    if(L < 2) return;
+    head = head || 10;
+    ctx.strokeStyle = color; ctx.fillStyle = color;
+    ctx.lineWidth = w; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x1,y1);
+    ctx.lineTo(x2 - Math.cos(a)*head*0.75, y2 - Math.sin(a)*head*0.75); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - Math.cos(a-0.42)*head, y2 - Math.sin(a-0.42)*head);
+    ctx.lineTo(x2 - Math.cos(a+0.42)*head, y2 - Math.sin(a+0.42)*head);
+    ctx.closePath(); ctx.fill();
+  }
+  function chargeDot(p, color, sign){
+    ctx.beginPath(); ctx.arc(p[0],p[1],9,0,Math.PI*2);
+    ctx.fillStyle = color; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    ctx.beginPath();
+    if(sign > 0){
+      ctx.moveTo(p[0]-4.6,p[1]); ctx.lineTo(p[0]+4.6,p[1]);
+      ctx.moveTo(p[0],p[1]-4.6); ctx.lineTo(p[0],p[1]+4.6);
+    }else{
+      ctx.moveTo(p[0]-5.4,p[1]); ctx.lineTo(p[0]+5.4,p[1]);
+    }
+    ctx.stroke();
+  }
+  function unit(p, q){
+    var dx = q[0]-p[0], dy = q[1]-p[1], d = Math.hypot(dx,dy) || 1;
+    return [dx/d, dy/d, d];
+  }
+
+  /* ---------------- 绘制 ---------------- */
+  function draw(){
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    ctx.clearRect(0,0,W,H);
+
+    /* 相位 */
+    var tt = total % CYC, atE = tt < T_HOLD;
+    var phi = atE ? PHI0 : PHI0 + 2*Math.PI*(tt - T_HOLD)/T_REV;
+    var P = [cx + R*Math.cos(phi), cy - R*Math.sin(phi)];
+
+    /* 正方形 */
+    ctx.beginPath();
+    ctx.moveTo(A[0],A[1]); ctx.lineTo(B[0],B[1]);
+    ctx.lineTo(C[0],C[1]); ctx.lineTo(D[0],D[1]); ctx.closePath();
+    ctx.fillStyle = '#f5f9fe'; ctx.fill();
+    ctx.strokeStyle = '#445a78'; ctx.lineWidth = 2.4; ctx.stroke();
+
+    /* 对角线 */
+    ctx.save();
+    ctx.setLineDash([7,6]); ctx.strokeStyle = '#9db0c9'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(A[0],A[1]); ctx.lineTo(C[0],C[1]); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(B[0],B[1]); ctx.lineTo(D[0],D[1]); ctx.stroke();
+    ctx.restore();
+
+    /* 轨道圆 */
+    ctx.save();
+    ctx.setLineDash([4,5]); ctx.strokeStyle = '#93b3d1'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.stroke();
+    ctx.restore();
+
+    /* AE 连线 + 30° */
+    ctx.save();
+    ctx.setLineDash([6,5]); ctx.strokeStyle = '#8fa3bd'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(A[0],A[1]); ctx.lineTo(E[0],E[1]); ctx.stroke();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(A[0],A[1], U*0.22, 15*Math.PI/180, 45*Math.PI/180);
+    ctx.strokeStyle = '#c2410c'; ctx.lineWidth = 2; ctx.stroke();
+    label('30°', A[0] + (U*0.22+20)*Math.cos(Math.PI/6), A[1] + (U*0.22+20)*Math.sin(Math.PI/6),
+          '#c2410c', 14, 'left');
+
+    /* E 点静态受力分解 */
+    if(showDec && atE){
+      var L = U*0.36;
+      var uA = unit(E,A), uC = unit(E,C), uO = unit(E,O);
+      var tipA = [E[0]+uA[0]*L, E[1]+uA[1]*L];
+      var tipC = [E[0]+uC[0]*L, E[1]+uC[1]*L];
+      var tipR = [E[0]+uO[0]*L, E[1]+uO[1]*L];
+
+      ctx.save();
+      ctx.setLineDash([5,5]); ctx.strokeStyle = '#a9bfd8'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(tipA[0],tipA[1]); ctx.lineTo(tipR[0],tipR[1]); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tipC[0],tipC[1]); ctx.lineTo(tipR[0],tipR[1]); ctx.stroke();
+      ctx.restore();
+
+      arrow(E[0],E[1], tipA[0],tipA[1], '#1f7fb8', 2.6, 11);
+      arrow(E[0],E[1], tipC[0],tipC[1], '#c2410c', 2.6, 11);
+      arrow(E[0],E[1], tipR[0],tipR[1], '#6d28d9', 3.4, 12);
+
+      label('F₁', E[0]+uA[0]*L*0.66 - 14, E[1]+uA[1]*L*0.66 - 12, '#1f7fb8', 14);
+      label('F₂', E[0]+uC[0]*L*0.66 + 14, E[1]+uC[1]*L*0.66 + 12, '#c2410c', 14);
+      label('F合', E[0]+uO[0]*L*0.55 - uO[1]*20, E[1]+uO[1]*L*0.55 + uO[0]*20, '#6d28d9', 15);
+    }
+
+    /* A、C 电荷 */
+    chargeDot(A, '#dc2626', 1); chargeDot(C, '#dc2626', 1);
+    var inA = unit(A,O), inC = unit(C,O);
+    label('+Q', A[0]+inA[0]*30, A[1]+inA[1]*30, '#b91c1c', 14);
+    label('+Q', C[0]+inC[0]*30, C[1]+inC[1]*30, '#b91c1c', 14);
+
+    /* O、F、E 标记 */
+    ctx.beginPath(); ctx.arc(O[0],O[1],4,0,Math.PI*2);
+    ctx.fillStyle = '#16202f'; ctx.fill();
+    label('O', O[0]+13, O[1]+14, '#16202f', 15, 'left');
+
+    ctx.beginPath(); ctx.arc(F[0],F[1],4,0,Math.PI*2);
+    ctx.fillStyle = '#0f766e'; ctx.fill();
+    label('F', F[0]-13, F[1]-11, '#0f766e', 15, 'right');
+
+    ctx.beginPath(); ctx.arc(E[0],E[1],4.5,0,Math.PI*2);
+    ctx.strokeStyle = '#16202f'; ctx.lineWidth = 2;
+    ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke();
+    label('E', E[0]+24, E[1]+16, '#16202f', 15, 'left');
+
+    /* 顶点字母 */
+    label('A', A[0]-15, A[1]-13, '#16202f', 16, 'right');
+    label('B', B[0]+15, B[1]-13, '#16202f', 16, 'left');
+    label('C', C[0]+15, C[1]+15, '#16202f', 16, 'left');
+    label('D', D[0]-15, D[1]+15, '#16202f', 16, 'right');
+
+    /* 运动小球 + 速度 + 向心力 */
+    var rad = unit(O,P);
+    var tan = [-Math.sin(phi), -Math.cos(phi)];   /* φ 增大 → 逆时针 */
+    var vLen = U*0.20, fLen = U*0.30;
+
+    if(!atE){
+      arrow(P[0],P[1], P[0]+tan[0]*vLen, P[1]+tan[1]*vLen, '#0f766e', 3, 11);
+      label('v', P[0]+tan[0]*vLen*1.14, P[1]+tan[1]*vLen*1.14, '#0f766e', 15);
+    }
+
+    if(!(atE && showDec)){
+      arrow(P[0],P[1], P[0]-rad[0]*fLen, P[1]-rad[1]*fLen, '#6d28d9', 3.4, 12);
+      label('F合', P[0]-rad[0]*fLen*0.60 - rad[1]*17, P[1]-rad[1]*fLen*0.60 + rad[0]*17,
+            '#6d28d9', 15);
+    }
+
+    ctx.beginPath(); ctx.arc(P[0],P[1],11,0,Math.PI*2);
+    ctx.fillStyle = '#1d4ed8'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(P[0]-5.6,P[1]); ctx.lineTo(P[0]+5.6,P[1]); ctx.stroke();
+    label('−Q', P[0]+rad[0]*38, P[1]+rad[1]*38, '#1d4ed8', 14);
+
+    /* 右侧推导 */
+    if(W >= 860) panel();
+  }
+
+  function panel(){
+    var x0 = Math.max(cx + 0.7071*U + 30, W*0.66), x1 = W - 24;
+    var y0 = Math.max(60, cy - 196), y1 = y0 + 392;
+    ctx.beginPath();
+    if(ctx.roundRect) ctx.roundRect(x0, y0, x1-x0, y1-y0, 14);
+    else ctx.rect(x0, y0, x1-x0, y1-y0);
+    ctx.fillStyle = '#f8fbff'; ctx.fill();
+    ctx.strokeStyle = '#e3edf9'; ctx.lineWidth = 1.4; ctx.stroke();
+
+    var x = x0 + 18, y = y0 + 30;
+    label('为什么选 C', x, y, '#1f3557', 16, 'left'); y += 34;
+
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    var FS = 14;
+    function line(parts, dy){
+      var xx = x;
+      for(var i=0;i<parts.length;i++){
+        var t = parts[i][0], col = parts[i][1];
+        ctx.font = FS + 'px "Microsoft YaHei","PingFang SC",sans-serif';
+        ctx.fillStyle = col; ctx.fillText(t, xx, y);
+        xx += ctx.measureText(t).width;
+      }
+      y += (dy || 27);
+    }
+
+    line([['① 半径  ', '#8b9cb3'], ['r = OE = a/√3 ≈ 0.577a', '#16202f']]);
+    line([['② 分力  ', '#8b9cb3'], ['kQ²/(2a/√3)² = 3kQ²/(4a²)', '#1f7fb8']]);
+    line([['   夹角 120° → 合力 ', '#8b9cb3'], ['3kQ²/(4a²)', '#6d28d9']]);
+    line([['   方向：沿 EO 指向 O', '#8b9cb3']]);
+    line([['③ 向心力  ', '#8b9cb3'], ['mv²/r = F', '#16202f']]);
+    line([['④ 动能  ', '#8b9cb3'], ['Ek = ½mv² = ½Fr', '#16202f']]);
+    line([['     = ½ × 3kQ²/4a² × a/√3', '#8b9cb3']]);
+    line([['     = √3kQ²/(8a) ≈ 0.217kQ²/a', '#047857']], 34);
+
+    /* 两个结论条 */
+    var bx = x, bw = x1 - 18 - bx;
+    ctx.beginPath();
+    if(ctx.roundRect) ctx.roundRect(bx, y-6, bw, 34, 9); else ctx.rect(bx,y-6,bw,34);
+    ctx.fillStyle = '#e9f8f1'; ctx.fill();
+    label('C ✓  Ek = √3kQ²/(8a)', bx+12, y+11, '#047857', 15, 'left');
+    y += 46;
+
+    ctx.beginPath();
+    if(ctx.roundRect) ctx.roundRect(bx, y-6, bw, 34, 9); else ctx.rect(bx,y-6,bw,34);
+    ctx.fillStyle = '#fdeeee'; ctx.fill();
+    label('D ✗  √3kQ²/(4a) ＝ 2 倍', bx+12, y+11, '#b91c1c', 15, 'left');
+    label('漏了 ½', x1-34, y+11, '#b91c1c', 13, 'right');
+  }
+
+  /* ---------------- 主循环 ---------------- */
+  function frame(now){
+    if(!last) last = now;
+    var dt = Math.min(60, now - last); last = now;
+    if(playing) total += dt;
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------------- 交互 ---------------- */
+  document.getElementById('btnPlay').onclick = function(){
+    playing = !playing;
+    this.textContent = playing ? '暂停' : '继续';
+  };
+  document.getElementById('btnDec').onclick = function(){
+    showDec = !showDec;
+    this.classList.toggle('on', showDec);
+    this.textContent = 'E 点分解：' + (showDec ? '开' : '关');
+  };
+  document.getElementById('btnView').onclick = function(){ total = 0; };
+  cv.addEventListener('click', function(){
+    playing = !playing;
+    document.getElementById('btnPlay').textContent = playing ? '暂停' : '继续';
+  });
+
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
