@@ -19,7 +19,8 @@
   .sub b{color:#1f3557;}
   .stage{background:var(--panel);border:1px solid var(--line);border-radius:16px;
     padding:8px;box-shadow:0 2px 10px rgba(23,43,77,.06);}
-  canvas{display:block;width:100%;border-radius:12px;touch-action:none;}
+  canvas{display:block;width:100%;border-radius:12px;touch-action:none;cursor:grab;}
+  canvas.drag{cursor:grabbing;}
   .bar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:12px;}
   button{background:#e9f1fc;color:#1b3a63;border:1px solid #bcd2ec;border-radius:8px;
     padding:7px 13px;font-size:13px;cursor:pointer;}
@@ -53,8 +54,9 @@
   <div class="bar">
     <button id="btnPlay">暂停</button>
     <button id="btnDec" class="on">E 点分解：开</button>
+    <button id="btnSpin">转动视角：关</button>
     <button id="btnView">从 E 重新释放</button>
-    <span class="hint">点画布可暂停 / 继续</span>
+    <span class="hint">立体图：按住画布左右拖动可换视角 · 点一下暂停</span>
   </div>
   <div class="legend">
     <span><i class="dt" style="background:#dc2626"></i>+Q 固定电荷</span>
@@ -76,14 +78,35 @@
 (function(){
   'use strict';
   var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-  var W = 1062, H = 900, DPR = 1, U = 360, cx = 382, cy = 468, R = 208;
-  var A, B, C, D, O, F, E;
+  var W = 1062, H = 900, DPR = 1;
+  var cx = 361, cy = 450, S = 300;
+
+  /* ---------- 空间坐标：单位 = a，正方形边对齐（AB 平行 x 轴），z 垂直于平面 ---------- */
+  var H2 = Math.SQRT1_2;
+  var A3=[-H2, H2,0], B3=[H2, H2,0], C3=[H2,-H2,0], D3=[-H2,-H2,0];
+  var O3=[0,0,0], F3=[-H2/2, H2/2, 0];
+  var E3=[H2/Math.sqrt(3), H2/Math.sqrt(3), 0];      /* E 在 OB 上，OE = a/√3 */
+  var R3 = 1/Math.sqrt(3);
+
+  var PITCH = 0.72, CP = Math.cos(PITCH), SP = Math.sin(PITCH), DD = 10;
+  var yaw = -0.26, yawBase = -0.26, yawAmp = 0.26, clock = 0, spin = false;
 
   var total = 0, last = 0, playing = true, showDec = true;
-  var T_HOLD = 2600, T_REV = 6500, CYC = T_HOLD + T_REV;
-  var PHI0 = Math.PI / 4;
+  var T_HOLD = 2800, T_REV = 6800, CYC = T_HOLD + T_REV;
+  var PHI0 = Math.PI / 4;                             /* 起始点＝E 所在方向 */
 
-  /* ---------------- 尺寸 ---------------- */
+  /* ---------- 透视投影 ---------- */
+  function proj(p){
+    var cyw = Math.cos(yaw), syw = Math.sin(yaw);
+    var X = p[0]*cyw - p[1]*syw;
+    var Y = p[0]*syw + p[1]*cyw;
+    var Y2 = Y*CP - p[2]*SP;
+    var Z2 = Y*SP + p[2]*CP;
+    var k = DD/(DD + Z2);
+    return [cx + X*S*k, cy - Y2*S*k, Z2, k];
+  }
+
+  /* ---------- 尺寸 ---------- */
   function resize(){
     var rect = cv.getBoundingClientRect();
     W = Math.max(560, Math.round(rect.width));
@@ -92,20 +115,16 @@
     cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
     cv.style.height = H + 'px';
 
-    cx = W * 0.34; cy = H * 0.50;
-    /* 正方形尽量占满左侧：半边长 h = U/√2 */
-    U = Math.min((cx - 52) * Math.SQRT2, (H * 0.5 - 66) * Math.SQRT2, W * 0.45);
-    R  = U / Math.sqrt(3);                 /* OE = a/√3 */
-    var h = U / Math.SQRT2;
-
-    A = [cx - h, cy - h]; B = [cx + h, cy - h];
-    C = [cx + h, cy + h]; D = [cx - h, cy + h];
-    O = [cx, cy];
-    F = [cx - h/2, cy - h/2];
-    E = [cx + R/Math.SQRT2, cy - R/Math.SQRT2];
+    var wide = W >= 860;
+    cx = wide ? W*0.34 : W*0.5;
+    cy = H*0.50;
+    var rightEdge = wide ? W*0.68 : W - 26;
+    var halfW = Math.min(cx - 28, rightEdge - cx - 18);
+    var halfH = H*0.5 - 54;
+    S = Math.max(120, Math.min(halfW/1.03, halfH/0.72));
   }
 
-  /* ---------------- 小工具 ---------------- */
+  /* ---------- 小工具 ---------- */
   function label(s, x, y, color, size, align){
     ctx.font = (size||15) + 'px "Microsoft YaHei","PingFang SC",sans-serif';
     ctx.textAlign = align || 'center';
@@ -127,6 +146,9 @@
     ctx.lineTo(x2 - Math.cos(a+0.42)*head, y2 - Math.sin(a+0.42)*head);
     ctx.closePath(); ctx.fill();
   }
+  function seg(p, q){
+    ctx.beginPath(); ctx.moveTo(p[0],p[1]); ctx.lineTo(q[0],q[1]); ctx.stroke();
+  }
   function chargeDot(p, color, sign){
     ctx.beginPath(); ctx.arc(p[0],p[1],9,0,Math.PI*2);
     ctx.fillStyle = color; ctx.fill();
@@ -140,129 +162,184 @@
     }
     ctx.stroke();
   }
-  function unit(p, q){
-    var dx = q[0]-p[0], dy = q[1]-p[1], d = Math.hypot(dx,dy) || 1;
-    return [dx/d, dy/d, d];
+  function along(p, q, L){                         /* 三维：由 p 向 q 取 L */
+    var d = [q[0]-p[0], q[1]-p[1], q[2]-p[2]];
+    var m = Math.hypot(d[0],d[1],d[2]) || 1;
+    return [p[0]+d[0]/m*L, p[1]+d[1]/m*L, p[2]+d[2]/m*L];
   }
+  function outside(p, from, dist){                 /* 屏幕：沿 from→p 外推 */
+    var dx = p[0]-from[0], dy = p[1]-from[1], m = Math.hypot(dx,dy)||1;
+    return [p[0]+dx/m*dist, p[1]+dy/m*dist];
+  }
+  function sdir(p, q){                             /* 屏幕单位方向 */
+    var dx = q[0]-p[0], dy = q[1]-p[1], m = Math.hypot(dx,dy)||1;
+    return [dx/m, dy/m];
+  }
+  function tip(p, d, L){ return [p[0]+d[0]*L, p[1]+d[1]*L]; }
 
-  /* ---------------- 绘制 ---------------- */
+  /* ---------- 绘制 ---------- */
   function draw(){
     ctx.setTransform(DPR,0,0,DPR,0,0);
     ctx.clearRect(0,0,W,H);
 
-    /* 相位 */
     var tt = total % CYC, atE = tt < T_HOLD;
     var phi = atE ? PHI0 : PHI0 + 2*Math.PI*(tt - T_HOLD)/T_REV;
-    var P = [cx + R*Math.cos(phi), cy - R*Math.sin(phi)];
 
-    /* 正方形 */
+    var pa = proj(A3), pb = proj(B3), pc = proj(C3), pd = proj(D3);
+    var po = proj(O3), pf = proj(F3), pe = proj(E3);
+    var Pp = proj([R3*Math.cos(phi), R3*Math.sin(phi), 0]);
+
+    /* ---- 正方形所在平面 ---- */
     ctx.beginPath();
-    ctx.moveTo(A[0],A[1]); ctx.lineTo(B[0],B[1]);
-    ctx.lineTo(C[0],C[1]); ctx.lineTo(D[0],D[1]); ctx.closePath();
-    ctx.fillStyle = '#f5f9fe'; ctx.fill();
-    ctx.strokeStyle = '#445a78'; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.moveTo(pa[0],pa[1]); ctx.lineTo(pb[0],pb[1]);
+    ctx.lineTo(pc[0],pc[1]); ctx.lineTo(pd[0],pd[1]); ctx.closePath();
+    var gr = ctx.createLinearGradient(pa[0],pa[1],pc[0],pc[1]);
+    gr.addColorStop(0,'rgba(232,242,254,.94)');
+    gr.addColorStop(1,'rgba(200,221,246,.88)');
+    ctx.fillStyle = gr; ctx.fill();
 
-    /* 对角线 */
+    /* 四条边：近的粗深、远的细浅 */
+    [[pa,pb],[pb,pc],[pc,pd],[pd,pa]].forEach(function(e){
+      var zz = (e[0][2] + e[1][2]) / 2, near = zz < 0;
+      ctx.strokeStyle = near ? '#3d5371' : '#7d92ae';
+      ctx.lineWidth = near ? 2.6 : 1.9;
+      ctx.lineCap = 'round';
+      seg(e[0], e[1]);
+    });
+
+    /* ---- 对角线 ---- */
     ctx.save();
-    ctx.setLineDash([7,6]); ctx.strokeStyle = '#9db0c9'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(A[0],A[1]); ctx.lineTo(C[0],C[1]); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(B[0],B[1]); ctx.lineTo(D[0],D[1]); ctx.stroke();
+    ctx.setLineDash([7,6]); ctx.strokeStyle = '#94a9c4'; ctx.lineWidth = 1.5;
+    seg(pa, pc); seg(pb, pd);
     ctx.restore();
 
-    /* 轨道圆 */
+    /* ---- 轨道（空间圆投影成椭圆） ---- */
     ctx.save();
-    ctx.setLineDash([4,5]); ctx.strokeStyle = '#93b3d1'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.arc(cx,cy,R,0,Math.PI*2); ctx.stroke();
-    ctx.restore();
+    ctx.setLineDash([5,5]); ctx.strokeStyle = '#8fb0cf'; ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    for(var i = 0; i <= 144; i++){
+      var a2 = i/144*Math.PI*2;
+      var q = proj([R3*Math.cos(a2), R3*Math.sin(a2), 0]);
+      if(i) ctx.lineTo(q[0],q[1]); else ctx.moveTo(q[0],q[1]);
+    }
+    ctx.stroke(); ctx.restore();
 
-    /* AE 连线 + 30° */
+    /* ---- AE、CE 辅助线 ---- */
     ctx.save();
     ctx.setLineDash([6,5]); ctx.strokeStyle = '#8fa3bd'; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.moveTo(A[0],A[1]); ctx.lineTo(E[0],E[1]); ctx.stroke();
+    seg(pe, pa); seg(pe, pc);
     ctx.restore();
-    ctx.beginPath(); ctx.arc(A[0],A[1], U*0.22, 15*Math.PI/180, 45*Math.PI/180);
-    ctx.strokeStyle = '#c2410c'; ctx.lineWidth = 2; ctx.stroke();
-    label('30°', A[0] + (U*0.22+20)*Math.cos(Math.PI/6), A[1] + (U*0.22+20)*Math.sin(Math.PI/6),
-          '#c2410c', 14, 'left');
 
-    /* E 点静态受力分解 */
+    /* ---- ∠EAO = 30° ---- */
+    var RA = 0.30, A0 = -Math.PI/4;
+    ctx.beginPath();
+    for(var j = 0; j <= 24; j++){
+      var th = A0 + j/24*(Math.PI/6);
+      var q2 = proj([A3[0] + RA*Math.cos(th), A3[1] + RA*Math.sin(th), 0]);
+      if(j) ctx.lineTo(q2[0],q2[1]); else ctx.moveTo(q2[0],q2[1]);
+    }
+    ctx.strokeStyle = '#c2410c'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.stroke();
+    var thM = A0 + Math.PI/12;
+    var p30 = proj([A3[0] + 0.45*Math.cos(thM), A3[1] + 0.45*Math.sin(thM), 0]);
+    label('30°', p30[0], p30[1], '#c2410c', 14);
+
+    /* ---- E 处起点小环 ---- */
+    ctx.beginPath(); ctx.arc(pe[0], pe[1], 15, 0, Math.PI*2);
+    ctx.save(); ctx.setLineDash([3,3]);
+    ctx.strokeStyle = '#a3b6cd'; ctx.lineWidth = 1.4; ctx.stroke(); ctx.restore();
+
+    /* ---- E 点受力分解（屏幕上两分力等长，按平行四边形闭合） ---- */
     if(showDec && atE){
-      var L = U*0.36;
-      var uA = unit(E,A), uC = unit(E,C), uO = unit(E,O);
-      var tipA = [E[0]+uA[0]*L, E[1]+uA[1]*L];
-      var tipC = [E[0]+uC[0]*L, E[1]+uC[1]*L];
-      var tipR = [E[0]+uO[0]*L, E[1]+uO[1]*L];
+      /* 三个矢量按空间真实方向投影：F₁、F₂ 严格平行四边形闭合，合力严格沿 EO */
+      var L3 = 0.47;
+      var tA = proj(along(E3, A3, L3));
+      var tC = proj(along(E3, C3, L3));
+      var tO = proj(along(E3, O3, L3));
 
       ctx.save();
-      ctx.setLineDash([5,5]); ctx.strokeStyle = '#a9bfd8'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(tipA[0],tipA[1]); ctx.lineTo(tipR[0],tipR[1]); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(tipC[0],tipC[1]); ctx.lineTo(tipR[0],tipR[1]); ctx.stroke();
+      ctx.setLineDash([5,5]); ctx.strokeStyle = '#aabfd9'; ctx.lineWidth = 1.6;
+      seg(tA, tO); seg(tC, tO);
       ctx.restore();
 
-      arrow(E[0],E[1], tipA[0],tipA[1], '#1f7fb8', 2.6, 11);
-      arrow(E[0],E[1], tipC[0],tipC[1], '#c2410c', 2.6, 11);
-      arrow(E[0],E[1], tipR[0],tipR[1], '#6d28d9', 3.4, 12);
+      arrow(pe[0],pe[1], tA[0],tA[1], '#1f7fb8', 2.6, 11);
+      arrow(pe[0],pe[1], tC[0],tC[1], '#c2410c', 2.6, 11);
+      arrow(pe[0],pe[1], tO[0],tO[1], '#6d28d9', 3.4, 12);
 
-      label('F₁', E[0]+uA[0]*L*0.66 - 14, E[1]+uA[1]*L*0.66 - 12, '#1f7fb8', 14);
-      label('F₂', E[0]+uC[0]*L*0.66 + 14, E[1]+uC[1]*L*0.66 + 12, '#c2410c', 14);
-      label('F合', E[0]+uO[0]*L*0.55 - uO[1]*20, E[1]+uO[1]*L*0.55 + uO[0]*20, '#6d28d9', 15);
+      function sideLabel(p2, t, s, color, size, sgn){
+        var d = sdir(pe, p2);
+        var mx = pe[0] + (p2[0]-pe[0])*t, my = pe[1] + (p2[1]-pe[1])*t;
+        label(s, mx + d[1]*18*sgn, my - d[0]*18*sgn, color, size);
+      }
+      sideLabel(tA, 0.56, 'F₁', '#1f7fb8', 14, 1);
+      sideLabel(tC, 0.56, 'F₂', '#c2410c', 14, -1);
+      sideLabel(tO, 0.62, 'F合', '#6d28d9', 15, 1);
     }
 
-    /* A、C 电荷 */
-    chargeDot(A, '#dc2626', 1); chargeDot(C, '#dc2626', 1);
-    var inA = unit(A,O), inC = unit(C,O);
-    label('+Q', A[0]+inA[0]*30, A[1]+inA[1]*30, '#b91c1c', 14);
-    label('+Q', C[0]+inC[0]*30, C[1]+inC[1]*30, '#b91c1c', 14);
+    /* ---- 两个 +Q ---- */
+    chargeDot(pa, '#dc2626', 1);
+    chargeDot(pc, '#dc2626', 1);
+    var qa = outside(pa, po, -30), qc = outside(pc, po, -30);
+    label('+Q', qa[0], qa[1], '#b91c1c', 14);
+    label('+Q', qc[0], qc[1], '#b91c1c', 14);
 
-    /* O、F、E 标记 */
-    ctx.beginPath(); ctx.arc(O[0],O[1],4,0,Math.PI*2);
+    /* ---- O、F ---- */
+    ctx.beginPath(); ctx.arc(po[0],po[1],4.2,0,Math.PI*2);
     ctx.fillStyle = '#16202f'; ctx.fill();
-    label('O', O[0]+13, O[1]+14, '#16202f', 15, 'left');
+    var lpO = outside(po, pb, 26);
+    label('O', lpO[0], lpO[1], '#16202f', 15);
 
-    ctx.beginPath(); ctx.arc(F[0],F[1],4,0,Math.PI*2);
+    ctx.beginPath(); ctx.arc(pf[0],pf[1],4,0,Math.PI*2);
     ctx.fillStyle = '#0f766e'; ctx.fill();
-    label('F', F[0]-13, F[1]-11, '#0f766e', 15, 'right');
+    var lpF = outside(pf, po, 26);
+    label('F', lpF[0], lpF[1], '#0f766e', 15);
 
-    ctx.beginPath(); ctx.arc(E[0],E[1],4.5,0,Math.PI*2);
-    ctx.strokeStyle = '#16202f'; ctx.lineWidth = 2;
-    ctx.fillStyle = '#fff'; ctx.fill(); ctx.stroke();
-    label('E', E[0]+24, E[1]+16, '#16202f', 15, 'left');
+    /* ---- 顶点字母 ---- */
+    function corner(p, s){
+      var q = outside(p, po, 24);
+      label(s, q[0], q[1], '#16202f', 16);
+    }
+    corner(pa, 'A'); corner(pb, 'B'); corner(pc, 'C'); corner(pd, 'D');
 
-    /* 顶点字母 */
-    label('A', A[0]-15, A[1]-13, '#16202f', 16, 'right');
-    label('B', B[0]+15, B[1]-13, '#16202f', 16, 'left');
-    label('C', C[0]+15, C[1]+15, '#16202f', 16, 'left');
-    label('D', D[0]-15, D[1]+15, '#16202f', 16, 'right');
-
-    /* 运动小球 + 速度 + 向心力 */
-    var rad = unit(O,P);
-    var tan = [-Math.sin(phi), -Math.cos(phi)];   /* φ 增大 → 逆时针 */
-    var vLen = U*0.20, fLen = U*0.30;
+    /* ---- 运动中的小球 ---- */
+    var radP = outside(Pp, po, 1);
+    var rx = radP[0]-Pp[0], ry = radP[1]-Pp[1];
 
     if(!atE){
-      arrow(P[0],P[1], P[0]+tan[0]*vLen, P[1]+tan[1]*vLen, '#0f766e', 3, 11);
-      label('v', P[0]+tan[0]*vLen*1.14, P[1]+tan[1]*vLen*1.14, '#0f766e', 15);
+      var v0 = [R3*Math.cos(phi), R3*Math.sin(phi), 0];
+      var tv = [-Math.sin(phi), Math.cos(phi), 0];
+      var vEnd = proj([v0[0]+tv[0]*0.30, v0[1]+tv[1]*0.30, 0]);
+      var dv = sdir(Pp, vEnd), vT = tip(Pp, dv, S*0.26);
+      arrow(Pp[0],Pp[1], vT[0],vT[1], '#0f766e', 3, 11);
+      label('v', vT[0]+dv[0]*16, vT[1]+dv[1]*16, '#0f766e', 15);
+
+      var dO2 = sdir(Pp, po);
+      var rPx = Math.hypot(po[0]-Pp[0], po[1]-Pp[1]);
+      var fT = tip(Pp, dO2, rPx*0.86);                 /* 一直指到 O 附近，方向一目了然 */
+      arrow(Pp[0],Pp[1], fT[0],fT[1], '#6d28d9', 3.4, 12);
+      label('F合', Pp[0]+dO2[0]*rPx*0.44 + dO2[1]*27,
+                   Pp[1]+dO2[1]*rPx*0.44 - dO2[0]*27, '#6d28d9', 15);
     }
 
-    if(!(atE && showDec)){
-      arrow(P[0],P[1], P[0]-rad[0]*fLen, P[1]-rad[1]*fLen, '#6d28d9', 3.4, 12);
-      label('F合', P[0]-rad[0]*fLen*0.60 - rad[1]*17, P[1]-rad[1]*fLen*0.60 + rad[0]*17,
-            '#6d28d9', 15);
-    }
-
-    ctx.beginPath(); ctx.arc(P[0],P[1],11,0,Math.PI*2);
+    ctx.beginPath(); ctx.arc(Pp[0],Pp[1],11,0,Math.PI*2);
     ctx.fillStyle = '#1d4ed8'; ctx.fill();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(P[0]-5.6,P[1]); ctx.lineTo(P[0]+5.6,P[1]); ctx.stroke();
-    label('−Q', P[0]+rad[0]*38, P[1]+rad[1]*38, '#1d4ed8', 14);
+    ctx.beginPath(); ctx.moveTo(Pp[0]-5.6,Pp[1]); ctx.lineTo(Pp[0]+5.6,Pp[1]); ctx.stroke();
 
-    /* 右侧推导 */
+    var lpE = [pe[0] + 24, pe[1] - 28];
+    if(atE){
+      label('E（−Q）', lpE[0], lpE[1], '#16202f', 14, 'left');
+    }else{
+      label('E', lpE[0], lpE[1], '#16202f', 15, 'left');
+      label('−Q', Pp[0] + rx*36, Pp[1] + ry*36, '#1d4ed8', 14);
+    }
+
+    /* ---- 右侧推导 ---- */
     if(W >= 860) panel();
   }
 
   function panel(){
-    var x0 = Math.max(cx + 0.7071*U + 30, W*0.66), x1 = W - 24;
-    var y0 = Math.max(60, cy - 196), y1 = y0 + 392;
+    var x0 = Math.max(cx + S*1.12 + 24, W*0.68), x1 = W - 24;
+    var y0 = Math.max(64, cy - 196), y1 = y0 + 392;
     ctx.beginPath();
     if(ctx.roundRect) ctx.roundRect(x0, y0, x1-x0, y1-y0, 14);
     else ctx.rect(x0, y0, x1-x0, y1-y0);
@@ -294,7 +371,6 @@
     line([['     = ½ × 3kQ²/4a² × a/√3', '#8b9cb3']]);
     line([['     = √3kQ²/(8a) ≈ 0.217kQ²/a', '#047857']], 34);
 
-    /* 两个结论条 */
     var bx = x, bw = x1 - 18 - bx;
     ctx.beginPath();
     if(ctx.roundRect) ctx.roundRect(bx, y-6, bw, 34, 9); else ctx.rect(bx,y-6,bw,34);
@@ -309,16 +385,22 @@
     label('漏了 ½', x1-34, y+11, '#b91c1c', 13, 'right');
   }
 
-  /* ---------------- 主循环 ---------------- */
+  /* ---------- 主循环 ---------- */
   function frame(now){
     if(!last) last = now;
     var dt = Math.min(60, now - last); last = now;
     if(playing) total += dt;
+    if(spin && !drag){
+      clock += dt;
+      yaw = yawBase + yawAmp*Math.sin(clock*0.00034);
+    }
     draw();
     requestAnimationFrame(frame);
   }
 
-  /* ---------------- 交互 ---------------- */
+  /* ---------- 交互 ---------- */
+  var drag = false, lastX = 0, moved = 0;
+
   document.getElementById('btnPlay').onclick = function(){
     playing = !playing;
     this.textContent = playing ? '暂停' : '继续';
@@ -328,8 +410,40 @@
     this.classList.toggle('on', showDec);
     this.textContent = 'E 点分解：' + (showDec ? '开' : '关');
   };
+  var btnSpin = document.getElementById('btnSpin');
+  function syncSpin(){
+    btnSpin.classList.toggle('on', spin);
+    btnSpin.textContent = '转动视角：' + (spin ? '开' : '关');
+  }
+  btnSpin.onclick = function(){
+    spin = !spin;
+    if(spin){ clock = 0; }           /* 从当前角度继续摆，不跳变 */
+    syncSpin();
+  };
   document.getElementById('btnView').onclick = function(){ total = 0; };
+
+  cv.addEventListener('pointerdown', function(e){
+    drag = true; lastX = e.clientX; moved = 0;
+    cv.classList.add('drag');
+    if(cv.setPointerCapture) cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove', function(e){
+    if(!drag) return;
+    var dx = e.clientX - lastX;
+    lastX = e.clientX;
+    moved += Math.abs(dx);
+    if(spin){ spin = false; syncSpin(); }
+    yaw += dx * 0.0075;
+    yawBase = yaw;
+  });
+  function endDrag(){
+    if(!drag) return;
+    drag = false; cv.classList.remove('drag');
+  }
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
   cv.addEventListener('click', function(){
+    if(moved > 6) return;
     playing = !playing;
     document.getElementById('btnPlay').textContent = playing ? '暂停' : '继续';
   });
